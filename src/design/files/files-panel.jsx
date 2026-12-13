@@ -5,11 +5,11 @@
    while it is edited, its text (FileEditor),
    and a footer with the tab's mark counts, "clear all" and "send now".
 
-   Props: { ui, canSendNow, onSendNow, onOpenGit, submitKey }
+   Props: { ui, canSendNow, onSendNow, onOpenChanges, submitKey }
      ui         — useFileComments (app/use-file-comments.jsx)
      canSendNow — whether the marks can go out without typed text now
      onSendNow  — sends the marks with no typed text
-     onOpenGit  — path → the git browser on that file
+     onOpenChanges — path → the Changes tab focused on that file
      submitKey  — the composer's send chord, which saves a comment form
    ═════════════════════════════════════════════════════════════════════ */
 const {
@@ -99,7 +99,7 @@ function _FCP_EditNote({ ui, edit }) {
   );
 }
 
-function FilesPanel({ ui, canSendNow, onSendNow, onOpenGit, submitKey }) {
+function FilesPanel({ ui, canSendNow, onSendNow, onOpenChanges, submitKey }) {
   const value = ui.file?.value;
   const clip = React.useMemo(() => (value?.kind === "Text" ? _FCP_clip(value.text) : null), [value]);
   const path = value?.path ?? ui.view.selected;
@@ -167,8 +167,8 @@ function FilesPanel({ ui, canSendNow, onSendNow, onOpenGit, submitKey }) {
               </button>
             )}
             {value && value.kind !== "Outside" && !ui.searchMode && (
-              <button type="button" className="btn ghost icon" onClick={() => onOpenGit(value.path)}
-                title={OMP_TR("Open in the git browser")} aria-label={OMP_TR("Open in the git browser")}>
+              <button type="button" className="btn ghost icon" onClick={() => onOpenChanges(value.path)}
+                title={OMP_TR("Open in Changes")} aria-label={OMP_TR("Open in Changes")}>
                 <_FCP_Icon name="diff2" size={12} />
               </button>
             )}

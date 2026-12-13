@@ -15,17 +15,10 @@
    subscription is lost; replays run one after another on a per-tab
    promise chain.
 
-   View policy stays here: the shell starts the first time a tab's panel
-   is shown with no shell yet, at the fitted size; Enter in an exited
-   (or failed) shell starts a new one; auto-open, height and focus (a
-   panel hidden while it holds the focus hands it to the composer).
-
-   Returns `{ state, height, toggle, open, setHeight, mountFor,
-   copySelection }`. `height` is the panel height every
-   panel shares, the `terminalHeight` tweak (its default lives in
-   TWEAK_DEFAULTS). Every panel body is watched with a ResizeObserver:
-   sidebar, tree, subagent pane and window changes all end in a
-   (debounced) refit.
+   View policy stays here: the shell starts the first time a visible
+   Workbench or terminal-only view opens, after sync settles; Enter in an
+   exited or failed shell starts a new one; auto-open and focus wait for a
+   visible view. Every terminal body is watched with a ResizeObserver:
    ═════════════════════════════════════════════════════════════════════ */
 
 const {
@@ -47,12 +40,14 @@ const {
 
 const _UT_FONT_PX = 13;
 
-function useTerminal({ bridge, activeSessionId, sessionIds, tweaks, setTweak, appearance }) {
+function useTerminal({ bridge, activeSessionId, sessionIds, tweaks, appearance, visible = true, onAutoOpen }) {
   const [state, setState] = React.useState(_UT_EMPTY);
   const stateRef = React.useRef(state);
   stateRef.current = state;
   // Bumped when a tab's initial sync settles, so the spawn effect re-checks.
   const [syncTick, setSyncTick] = React.useState(0);
+  const onAutoOpenRef = React.useRef(onAutoOpen);
+  onAutoOpenRef.current = onAutoOpen;
 
   // sid → rec: { term, fit, mounted, disposed, subs, stream, sync, spawning,
   // opened, observer, fitTimer }. `stream` = the output sync record
@@ -70,7 +65,6 @@ function useTerminal({ bridge, activeSessionId, sessionIds, tweaks, setTweak, ap
   const scrollback = _UT_scrollbackLines(tweaks.terminalScrollback);
   const scrollbackRef = React.useRef(scrollback);
   scrollbackRef.current = scrollback;
-  const height = tweaks.terminalHeight;
 
   const fit = React.useCallback((sid) => {
     const rec = recs.current.get(sid);
@@ -286,23 +280,21 @@ function useTerminal({ bridge, activeSessionId, sessionIds, tweaks, setTweak, ap
     setState((s) => _UT_toggle(s, sid));
   }, []);
   const open = React.useCallback((sid) => { if (sid) setState((s) => _UT_open(s, sid)); }, []);
-  const setHeight = React.useCallback((px) => setTweak("terminalHeight", px), [setTweak]);
 
   // A visible panel: size the xterm to it, start the shell of a tab that has
   // none (once its initial sync settled), and focus the terminal that was
-  // just opened. Runs on every open/close, tab switch, height change and
-  // settled sync.
+  // just opened. Runs on visibility, tab, state and sync changes.
   const prevOpen = React.useRef(null);
   React.useEffect(() => {
     const entry = _UT_entryOf(state, activeSessionId);
     const rec = recs.current.get(activeSessionId);
-    if (entry.open && rec?.mounted) {
+    if (visible && entry.open && rec?.mounted) {
       fit(activeSessionId);
       if (_UT_needsSpawn(entry) && rec.stream.syncing === 0) spawn(activeSessionId);
-      if (prevOpen.current !== activeSessionId) focus(activeSessionId);
+      if (entry.status?.state === "running" && prevOpen.current !== activeSessionId) focus(activeSessionId);
     }
-    prevOpen.current = entry.open ? activeSessionId : null;
-  }, [state, activeSessionId, height, syncTick, fit, spawn, focus]);
+    prevOpen.current = visible && entry.open && entry.status?.state === "running" ? activeSessionId : null;
+  }, [state, activeSessionId, syncTick, visible, fit, spawn, focus]);
 
   // Tab list changes: drop the panel state and the instance of closed tabs
   // (`closeSession` in live.js already had Rust end the tab and its shell),
@@ -318,6 +310,7 @@ function useTerminal({ bridge, activeSessionId, sessionIds, tweaks, setTweak, ap
       if (tweaks.terminalAutoOpen) for (const sid of fresh) next = _UT_open(next, sid);
       return next;
     });
+    if (tweaks.terminalAutoOpen) for (const sid of fresh) onAutoOpenRef.current?.(sid);
     for (const sid of [...recs.current.keys()]) if (!sessionIds.includes(sid)) dispose(sid);
   }, [idsKey, dispose]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -334,7 +327,7 @@ function useTerminal({ bridge, activeSessionId, sessionIds, tweaks, setTweak, ap
     }
   }, [appearance.theme, appearance.accent, fontSize, scrollback, fit]);
 
-  return { state, height, toggle, open, setHeight, mountFor, copySelection };
+  return { state, toggle, open, mountFor, copySelection };
 }
 
 Object.assign(window, { useTerminal });

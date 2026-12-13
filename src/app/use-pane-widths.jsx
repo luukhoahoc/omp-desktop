@@ -6,8 +6,7 @@
    `workspaceRef` the `.workspace` row the sidebar and the stage share.
    The widths are CSS variables on the elements that size with them
    (layout/stage.css says why not on `.workspace`): `stageStyle` for
-   `.stage` (`--w-split`, `--w-rail`, `--w-tree`, `--w-files`; stage.css,
-   tree.css, files.css, browser.css) and `sidebarStyle` (`--w-sidebar`;
+   `.stage` (`--w-split`, `--w-rail`, `--w-tree`; stage.css, browser.css) and `sidebarStyle` (`--w-sidebar`;
    sidebar.css) for the sidebar, which the sidebar's handle props carry
    too. `handle(name)` is the ResizeHandle props of one pane, and
    `reset()` sets every pane (the browser panel's too) back to its default,
@@ -27,7 +26,6 @@ const _PW_UI = {
   split: { tweak: "splitWidth", label: "resize subagent pane", edge: "left" },
   rail: { tweak: "railWidth", label: "resize ambient rail", edge: "left" },
   tree: { tweak: "treeWidth", label: "resize conversation tree", edge: "left" },
-  files: { tweak: "filesWidth", label: "resize files panel", edge: "left" },
 };
 const _PW_RESET = { browserWidth: 0 };
 for (const { tweak } of Object.values(_PW_UI)) _PW_RESET[tweak] = 0;

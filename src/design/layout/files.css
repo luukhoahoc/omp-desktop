@@ -1,14 +1,4 @@
-/* Files panel — design/files/ (docs/architecture/file-comments.md): the git
-   browser's files pane beside the file preview's rows, with explain and
-   comment marks. Explain is cyan, comment lilac, a pick amber. ────────── */
-
-/* ── Stage: the panel takes the side column ─────────────────────────── */
-.stage.with-files { grid-template-columns: minmax(0, 1fr) var(--w-files, 760px); }
-.window.is-split .stage.with-files { grid-template-columns: minmax(0, 1fr) var(--w-split, 320px) var(--w-files, 760px); }
-/* Full view: the panel is the only column. */
-.stage.with-files.files-full,
-.window.is-split .stage.with-files.files-full { grid-template-columns: minmax(0, 1fr); }
-.stage.files-full > :not(.fc-panel):not(.st-host) { display: none; }
+/* Files Workbench tool — project tree, file view and comment marks. */
 
 .fc-panel {
   position: relative; min-width: 0; min-height: 0;

@@ -12,9 +12,6 @@ const {
   BrowserToolbar: _BP_Toolbar,
   BrowserMenu: _BP_Menu,
   BrowserStart: _BP_Start,
-  TerminalTabViews: _BP_Terminal,
-  FilesPanel: _BP_Files,
-  GitBrowser: _BP_Git,
   AgentCursor: _BP_Cursor,
   OMP_BROWSER: _BP,
   OMP_BROWSER_START: _BP_START,
@@ -94,6 +91,8 @@ function BrowserPopover({ pick, page, failed, onSave, onCancel }) {
 }
 
 function BrowserPanel({ ui }) {
+  // Registered after this file in src/index.html; resolve them at render time.
+  const { TerminalTabViews: _BP_Terminal, FilesPanel: _BP_Files, GitBrowser: _BP_Git } = window;
   const { state, page, pending, chips } = ui;
   // Rust's error text wins whatever the status: a stopped browser says why
   // ("browser connection lost"), a running one reports a failed tab switch
@@ -103,31 +102,36 @@ function BrowserPanel({ ui }) {
   const retry = state.status === "stopped" || state.status === "error";
   const isTool = ui.dock?.activeKind === "tool";
   const toolId = ui.dock?.activeTarget;
-  const showStart = !isTool && _BP_START?.isStart(state.url) && !state.loading && state.status !== "stopped" && state.status !== "error";
+  const showStart = ui.open && !isTool && _BP_START?.isStart(state.url) && !state.loading && state.status !== "stopped" && state.status !== "error";
   const marked = page && !showStart && !isTool ? chips.filter((c) => c.pick.url === state.url) : [];
   return (
     <section className="browser-panel" aria-label={OMP_TR("browser")}>
       <_BP_Toolbar ui={ui} />
       <div className="browser-body">
         {state.loading && !isTool && <div className="browser-loading" />}
-        {isTool && (
-          <div className="dock-tool-body">
-            {toolId === "terminal" && ui.terminal && _BP_Terminal && (
-              <_BP_Terminal tabs={[{ id: ui.activeSessionId }]} active={ui.activeSessionId} terminal={ui.terminal} />
-            )}
-            {toolId === "files" && ui.files && _BP_Files && (
-              <_BP_Files ui={ui.files} canSendNow={ui.canSendNow} onSendNow={ui.onSendNow} onOpenGit={ui.onOpenGit} submitKey={ui.submitKey} />
-            )}
-            {toolId === "changes" && _BP_Git && (
-              <_BP_Git bridge={ui.bridge} embedded={true} onClose={() => ui.dock?.closeTool("changes")} project={ui.project} />
-            )}
-          </div>
-        )}
+        {(ui.dock?.state?.tools || []).map((id) => {
+          const active = isTool && toolId === id;
+          return (
+            <div key={id} className="dock-tool-body" hidden={!active} role="tabpanel" aria-label={OMP_TR(id === "changes" ? "Changes" : id === "files" ? "Files" : "Terminal")}>
+              {id === "terminal" && ui.terminal && _BP_Terminal && (
+                <_BP_Terminal tabs={[{ id: ui.activeSessionId, path: ui.project ?? "" }]} active={ui.activeSessionId} terminal={ui.terminal} />
+              )}
+              {id === "files" && ui.files && _BP_Files && (
+                <_BP_Files ui={ui.files} canSendNow={ui.canSendNow} onSendNow={ui.onSendNow} onOpenChanges={ui.onOpenChanges} submitKey={ui.submitKey} />
+              )}
+              {id === "changes" && _BP_Git && (
+                <_BP_Git key={ui.activeSessionId} bridge={ui.bridge} embedded={true} active={active} sessionId={ui.activeSessionId} sessionIds={ui.sessionIds}
+                  initialPath={ui.changesTarget?.path} initialPathVersion={ui.changesTarget?.version} branch={ui.branch} edits={ui.changesEdits}
+                  onClose={() => ui.dock?.closeTool("changes")} project={ui.project} />
+              )}
+            </div>
+          );
+        })}
         <div className={`browser-view${ui.annotate ? " annotating" : ""}`} ref={ui.viewRef} style={{ display: isTool ? "none" : undefined }}>
           <textarea className="browser-sink" ref={ui.sinkRef} aria-label={OMP_TR("page keyboard input")} tabIndex={0}
             autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} />
           <canvas className="browser-canvas" ref={ui.canvasRef} />
-          {showStart && _BP_Start && <_BP_Start ui={ui} onOpenTool={ui.dock?.openTool} />}
+          {showStart && _BP_Start && <_BP_Start ui={ui} onOpenTool={ui.openWorkbenchTool ?? ui.dock?.openTool} />}
           {ui.agentCursor && _BP_Cursor && <_BP_Cursor cursor={ui.agentCursor} page={page} />}
           {marked.map((c) => (
             <span

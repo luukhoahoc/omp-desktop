@@ -4,10 +4,9 @@
    - HeaderStart / HeaderEnd: the one header row (chrome.jsx WindowChrome
      slots). Start: sidebar toggle, new conversation, and history while
      the sidebar is closed. End: the command bridge.
-   - PanelRail: a column of toggles at the window's right edge, one per
-     panel that opens beside or under the chat (rail cards, conversation
-     tree, subagents, browser, work, insights, terminal) plus the git
-     browser. An open panel's own actions sit under its toggle.
+   - PanelRail: a column of toggles at the window's right edge for the
+     rail, conversation tree, subagents, unified Workbench, work, and insights.
+     An open panel's own actions sit under its toggle.
    - SidebarFooter: settings, history, usage, at the foot of the project
      sidebar (project-sidebar.jsx `footer`).
    - SessionPills: the tab's approval mode, Local / Worktree and omp profile, in the
@@ -74,14 +73,11 @@ function HeaderEnd({ onCommands }) {
 
 // ── Panel rail (right edge) ───────────────────────────────────────────
 /**
- * rail, subagents, terminal: { open, onToggle }
+ * rail, subagents, workbench: { open, onToggle }
  * tree:     { open, onToggle, onRefresh, canRefresh }
  * work, insights: { open, onToggle, fullView, onFullView(on) } (fork panels; optional)
- * browser:  { open, onToggle }
- * files:    { open, onToggle, fullView, onFullView(on) }
- * onGit
  */
-function PanelRail({ rail, subagents, tree, browser, files, terminal, work, insights, onGit }) {
+function PanelRail({ rail, subagents, tree, workbench, work, insights }) {
   return (
     <nav className="panel-rail" aria-label={OMP_TR("panels")}>
       <ToolButton icon="radar" title={_tbTip("rail: context, activity, widgets", "desktop.rail.toggle")} pressed={rail.open} onClick={rail.onToggle} />
@@ -92,14 +88,7 @@ function PanelRail({ rail, subagents, tree, browser, files, terminal, work, insi
         </span>
       )}
       <ToolButton icon="agent" title={_tbTip("swarm", "desktop.subagents.toggle")} pressed={subagents.open} onClick={subagents.onToggle} />
-      <ToolButton icon="web" title={_tbTip("browser panel", "desktop.browser.toggle")} pressed={browser.open} onClick={browser.onToggle} />
-      <ToolButton icon="file" title={_tbTip("files panel", "desktop.files.toggle")} pressed={files.open} onClick={files.onToggle} />
-      {files.open && (
-        <span className="tb-sub" role="group" aria-label={OMP_TR("files panel")}>
-          <ToolButton icon="focus" size={14} title={OMP_TR("files panel full view")} pressed={files.fullView}
-            onClick={() => files.onFullView(!files.fullView)} />
-        </span>
-      )}
+      <ToolButton icon="web" title={_tbTip("Workbench", "desktop.browser.toggle")} pressed={workbench.open} onClick={workbench.onToggle} />
       {(work || insights) && <span className="pr-sep" />}
       {work && <ToolButton icon="tag" title={_tbTip("work: tickets", "desktop.panel.work")} pressed={work.open} onClick={work.onToggle} />}
       {work?.open && (
@@ -115,10 +104,6 @@ function PanelRail({ rail, subagents, tree, browser, files, terminal, work, insi
             onClick={() => insights.onFullView(!insights.fullView)} />
         </span>
       )}
-      <span className="pr-sep" />
-      <ToolButton icon="diff2" title={_tbTip("git browser", "desktop.panel.changes")} onClick={onGit} />
-      <span className="pr-fill" />
-      <ToolButton icon="terminal" title={_tbTip("terminal", "desktop.terminal.toggle")} pressed={terminal.open} onClick={terminal.onToggle} />
     </nav>
   );
 }

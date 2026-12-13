@@ -16,7 +16,7 @@ function DiffPaths({ msg, onOpenFile }) {
       {paths.map((p, i) => (
         <React.Fragment key={i}>
           {i > 0 && ", "}
-          <button type="button" className="diff-path" onClick={() => onOpenFile?.(p)} title={OMP_TR("open in the git browser")}>{p}</button>
+          <button type="button" className="diff-path" onClick={() => onOpenFile?.(p)} title={OMP_TR("Open in Changes")}>{p}</button>
         </React.Fragment>
       ))}
     </span>

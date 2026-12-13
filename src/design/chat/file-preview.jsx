@@ -4,10 +4,10 @@
    read lines tinted and scrolled to; images shown whole. Read-only, a
    snapshot taken when it opens.
 
-   Props: { target, onClose, onOpenGit, onComment }
+   Props: { target, onClose, onOpenChanges, onComment }
      target    — { path, range } (app/file-preview.js readTarget/linkTarget)
      onClose   — Esc, the close button, a click on the scrim
-     onOpenGit — path → the git browser on that file (the preview closes)
+     onOpenChanges — path → the Changes tab focused on that file (closes preview)
      onComment — (path, range) → the files panel on that file and range
                  (the preview closes); text files only
 
@@ -71,7 +71,7 @@ function FileState({ title, sub }) {
   );
 }
 
-function FilePreview({ target, onClose, onOpenGit, onComment }) {
+function FilePreview({ target, onClose, onOpenChanges, onComment }) {
   // null while loading; then the bridge's `{ok, value | error}`.
   const [res, setRes] = React.useState(null);
   const scrimRef = React.useRef(null);
@@ -169,8 +169,8 @@ function FilePreview({ target, onClose, onOpenGit, onComment }) {
             </button>
           )}
           {openable && (
-            <button type="button" className="btn outlined" onClick={() => onOpenGit(shownPath)} title={OMP_TR("Open in the git browser")}>
-              <_FP_Icon name="branch" size={12} /> {OMP_TR("Open in git browser")}
+            <button type="button" className="btn outlined" onClick={() => onOpenChanges(shownPath)} title={OMP_TR("Open in Changes")}>
+              <_FP_Icon name="branch" size={12} /> {OMP_TR("Open in Changes")}
             </button>
           )}
           <button type="button" className="btn ghost icon" onClick={onClose} title={OMP_TR("Close (Esc)")} aria-label={OMP_TR("Close")}>

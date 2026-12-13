@@ -41,8 +41,8 @@
     { id: "desktop.shortcuts.open",  label: "Keyboard shortcuts",      group: "View",    scope: "global",   defaultKeys: ["ctrl+/", "super+/"] },
     { id: "desktop.settings.open",   label: "Open settings",           group: "View",    scope: "global",   defaultKeys: ["ctrl+,", "super+,"] },
     { id: "desktop.sidebar.toggle",  label: "Toggle project sidebar",  group: "View",    scope: "global",   defaultKeys: ["ctrl+b", "super+b"] },
-    { id: "desktop.browser.toggle",  label: "Toggle browser panel",    group: "View",    scope: "global",   defaultKeys: ["ctrl+shift+b", "shift+super+b"], fromGuest: true },
-    { id: "desktop.files.toggle",    label: "Toggle files panel",      group: "View",    scope: "global",   defaultKeys: ["ctrl+shift+m", "shift+super+m"], fromGuest: true },
+    { id: "desktop.browser.toggle",  label: "Toggle Workbench",        group: "View",    scope: "global",   defaultKeys: ["ctrl+shift+b", "shift+super+b"], fromGuest: true },
+    { id: "desktop.files.toggle",    label: "Toggle Files in Workbench", group: "View",  scope: "global",   defaultKeys: ["ctrl+shift+m", "shift+super+m"], fromGuest: true },
     { id: "desktop.tab.new",         label: "New tab",                 group: "Tabs",    scope: "global",   defaultKeys: ["ctrl+t", "super+t"] },
     { id: "desktop.tab.close",       label: "Close tab",               group: "Tabs",    scope: "global",   defaultKeys: ["ctrl+w", "super+w"] },
     { id: "desktop.tab.reopen",      label: "Reopen closed tab",       group: "Tabs",    scope: "global",   defaultKeys: ["ctrl+shift+t", "shift+super+t"] },
@@ -62,7 +62,7 @@
     { id: "desktop.update.check",    label: "Check for updates",       group: "View",    scope: "global",   defaultKeys: [] },
     { id: "desktop.chat.collapseAll", label: "Collapse all blocks",    group: "View",    scope: "global",   defaultKeys: [] },
     { id: "desktop.chat.expandAll",  label: "Expand all blocks",       group: "View",    scope: "global",   defaultKeys: [] },
-    { id: "desktop.terminal.toggle", label: "Toggle terminal",       group: "View",    scope: "global",   defaultKeys: ["ctrl+`", "super+`"], fromGuest: true },
+    { id: "desktop.terminal.toggle", label: "Toggle Workbench Terminal", group: "View", scope: "global",   defaultKeys: ["ctrl+`", "super+`"], fromGuest: true },
     // Every control of the header, panel rail, sidebar footer and composer
     // (design/toolbar.jsx) has an action, so none needs the mouse.
     { id: "desktop.chat.new",        label: "New conversation in project", group: "Tabs", scope: "global", defaultKeys: ["ctrl+n", "super+n"] },

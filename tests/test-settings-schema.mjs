@@ -59,7 +59,7 @@ check("every tweak row names a TWEAK_DEFAULTS key whose default is valid", () =>
 
 check("custom rows name the renderers the page expects", () => {
   assert.deepEqual(S.rows().filter(r => r.kind === "custom").map(r => r.type).sort(),
-    ["agentModels", "approvalMode", "approvalRules", "autoCompaction", "autoRetry", "chromium", "fonts", "goalContinue", "modelRoles", "projectAppearance", "remoteCert", "remoteDevices", "remotePair", "remotePush", "remoteServer", "shell", "shortcuts", "startupProfile", "sttSettings", "terminalHeight", "ttsEngine", "version", "widgets", "widths", "worktreeKeep", "worktreePrefix", "worktreeRoot"]);
+    ["agentModels", "approvalMode", "approvalRules", "autoCompaction", "autoRetry", "chromium", "fonts", "goalContinue", "modelRoles", "projectAppearance", "remoteCert", "remoteDevices", "remotePair", "remotePush", "remoteServer", "shell", "shortcuts", "startupProfile", "sttSettings", "ttsEngine", "version", "widgets", "widths", "worktreeKeep", "worktreePrefix", "worktreeRoot"]);
   for (const r of S.rows().filter(r => r.kind === "custom")) for (const k of r.keys ?? []) assert.ok(k in D, k);
 });
 
@@ -130,7 +130,6 @@ check("isModified compares with defaults, accent with the theme's own", () => {
 
 check("custom rows count their owned tweak keys", () => {
   assert.ok(S.isModified(row("custom:widths"), vals({ railWidth: 400 })));
-  assert.ok(S.isModified(row("custom:terminalHeight"), vals({ terminalHeight: 300 })));
   assert.ok(!S.isModified(row("custom:widgets"), vals({ "widget:plugin:git": true })));
   assert.ok(S.isModified(row("custom:widgets"), vals({ "widget:ext-status": false })));
   assert.ok(!S.isModified(row("custom:shell"), vals({ railWidth: 400 })), "Rust-backed rows never count");

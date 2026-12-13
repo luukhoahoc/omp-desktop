@@ -3,10 +3,26 @@
 
 const { OMP_DOCK_TABS: _UD_TABS } = window;
 
-function useDock({ browser, openSide, activeSessionId }) {
+function useDock({ browser, openSide, activeSessionId, sessionIds = [] }) {
   // sid -> { activeId, tools }
   const [store, setStore] = React.useState({});
   const sid = activeSessionId || "default";
+  const idsKey = sessionIds.join("\0");
+
+  React.useEffect(() => {
+    const liveIds = new Set(idsKey ? idsKey.split("\0") : []);
+    if (activeSessionId) liveIds.add(activeSessionId);
+    else if (!liveIds.size) liveIds.add("default");
+    setStore(prev => {
+      let changed = false;
+      const next = {};
+      for (const [id, value] of Object.entries(prev)) {
+        if (liveIds.has(id)) next[id] = value;
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [idsKey, activeSessionId]);
 
   const dockState = React.useMemo(() => {
     return _UD_TABS.initial(store[sid]);
@@ -53,6 +69,12 @@ function useDock({ browser, openSide, activeSessionId }) {
     activate("page:" + targetId);
   }, [activate]);
 
+  const showBrowser = React.useCallback(() => {
+    const activePage = browser?.tabs?.find((tab) => tab.active)?.targetId;
+    updateState((cur) => _UD_TABS.activate(cur, activePage ? "page:" + activePage : null));
+    openSide?.("browser");
+  }, [updateState, browser?.tabs, openSide]);
+
   const newTab = React.useCallback(() => {
     updateState((cur) => ({ ...cur, activeId: null }));
     browser?.newTab?.();
@@ -68,6 +90,7 @@ function useDock({ browser, openSide, activeSessionId }) {
     closeTool,
     activate,
     showPage,
+    showBrowser,
     newTab,
   };
 }

@@ -47,7 +47,6 @@ const _ufcResult = (res) => {
 function useFileComments({ bridge, tabId, sessionIds, open, setOpen, project, edits }) {
   const [marksAll, setMarks] = React.useState(window.OMP_BROWSER.EMPTY);
   const [views, setViews] = React.useState({});
-  const [fullView, setFullView] = React.useState(false);
   const [nonce, setNonce] = React.useState(0);
   const [status, setStatus] = React.useState({ key: null, value: null, error: null });
   const [file, setFile] = React.useState({ key: null, value: null, error: null });
@@ -61,8 +60,6 @@ function useFileComments({ bridge, tabId, sessionIds, open, setOpen, project, ed
     setViews(m => _UFC_prune(m, ids));
     for (const id of [...drafts.current.keys()]) if (!ids.includes(id)) drafts.current.delete(id);
   }, [idsKey]);
-  // Leaving the panel leaves full view.
-  React.useEffect(() => { if (!open) setFullView(false); }, [open]);
 
   const view = _UFC_entryOf(views, tabId, _UFC_VIEW);
   const patchView = React.useCallback(
@@ -220,7 +217,7 @@ function useFileComments({ bridge, tabId, sessionIds, open, setOpen, project, ed
   latest.current = { view, file: shownFile };
 
   return {
-    open, fullView, setFullView, hasFolder: !!folder,
+    open, hasFolder: !!folder,
     view, expanded, searchMode,
     tree: searchMode ? searchTree : shownTree,
     treeError: searchMode ? null

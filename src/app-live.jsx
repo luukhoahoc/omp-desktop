@@ -19,13 +19,13 @@
 
 const {
   Icon, ChatView, Composer, CommandBridge, WindowChrome, HeaderStart, HeaderEnd, PanelRail, SidebarFooter, SessionPills, TabBar, SwarmPane, ProjectSidebar, EmptyWorkspace,
-  StatusBar, AmbientRail, ConversationTree, WorkPanel, InsightsPanel, PlanKanban, HistoryModal, GitBrowser, FilePreview, ApprovalRulesPanel, UsageStatsPanel, PromptHistoryModal, UpdateModal, useTweaks,
+  StatusBar, AmbientRail, ConversationTree, WorkPanel, InsightsPanel, PlanKanban, HistoryModal, FilePreview, ApprovalRulesPanel, UsageStatsPanel, PromptHistoryModal, UpdateModal, useTweaks,
   SettingsPage, ConfirmCloseDialog,
   useWidgets, WidgetCard, WidgetErrorCard, WidgetApprovalCard, WidgetBoundary,
   TWEAK_DEFAULTS, NULL_MODEL, EMPTY_PROJECT, DEFAULT_PROFILE_ID,
   INTENT_FRAMING, APPROVAL_PROMPT,
-  useBridgeSnapshot, useThemeEffect, useSubagentManager, useUpdater, useConversationTree, useGoalMode, useTerminal, TerminalPanels, TerminalTabViews, timeNow,
-  useKeymap, useKeymapDispatch, useTabNumberHint, useBrowser, useDock, BrowserDock, FilesPanel, useFileComments, MarkdownLinkContext: _AL_MdLinkCtx, ChatPageContext: _AL_PageCtx,
+  useBridgeSnapshot, useThemeEffect, useSubagentManager, useUpdater, useConversationTree, useGoalMode, useTerminal, TerminalTabViews, timeNow,
+  useKeymap, useKeymapDispatch, useTabNumberHint, useBrowser, useDock, BrowserDock, useFileComments, MarkdownLinkContext: _AL_MdLinkCtx, ChatPageContext: _AL_PageCtx,
   usePaneWidths, ResizeHandle, useRemote, usePrAutomation, PrAutomationCard,
 } = window;
 const { routeSubmit: _routeSubmit } = window.OMP_SLASH;
@@ -42,7 +42,6 @@ const {
 const { NO_OVERRIDES: NO_COLLAPSE_OVERRIDES, foldModes: _foldModes, overridesForAll: _collapseOverridesForAll } = window.OMP_COLLAPSE;
 const { tweakKey: _widgetTweakKey } = window.OMP_WIDGETS;
 const { EMPTY: _EXT_EMPTY, cards: _extCards, toggles: _extToggles } = window.OMP_EXT_WIDGETS;
-const { entryOf: _TERM_entryOf } = window.OMP_TERMINAL;
 const { absolutePath: _gitAbsolutePath, finishedEdits: _gitFinishedEdits } = window.OMP_GIT_BROWSER;
 const { linkClick: _fpLinkClick } = window.OMP_FILE_PREVIEW;
 // The message box takes the focus, a frame later (after a closing form or
@@ -69,9 +68,8 @@ function App() {
   const [bridgeOpen,  setBridgeOpen]  = React.useState(false);
   const [bridgeView,  setBridgeView]  = React.useState("commands");
   const [historyOpen, setHistoryOpen] = React.useState(false);
-  // Git browser: null, or { path, project } — the file it opens on (null =
-  // the first changed file) and the project that path belongs to.
-  const [gitOpen,     setGitOpen]     = React.useState(null);
+  const workbenchActions = React.useRef(null);
+  const [changesTargets, setChangesTargets] = React.useState({});
   // The file preview (issue #39): `{ key, target }`, `key` the tab it was
   // opened in — it shows only while that tab is active.
   const [preview,     setPreview]     = React.useState(null);
@@ -259,20 +257,40 @@ function App() {
     fn => setPlans(m => updateEntry(m, planKey, PLAN_IDLE, fn)), [planKey]);
   const handleAnnotate = React.useCallback(
     (idx, value) => updatePlan(p => annotatePlan(p, idx, value)), [updatePlan]);
-  // "rail" (the idle entry, also with no tab open), "tree", "browser" or "files".
-  const side = entryOf(sides, planKey, "rail");
+  // "rail" (the idle entry, also with no tab open), "tree" or "browser".
+  // Route an in-memory legacy Files side to the single Workbench tool below.
+  const storedSide = entryOf(sides, planKey, "rail");
+  const side = storedSide === "files" ? "browser" : storedSide;
   const setSide = React.useCallback(
     next => setSides(m => updateEntry(m, planKey, "rail", () => next)), [planKey]);
   const toggleSide = kind => {
-    // Turning the browser panel off stops this tab's Chromium (browser.md);
-    // the next open or agent connection launches a fresh one.
-    if (kind === "browser" && side === "browser") bridge?.browserStop(planKey);
+    if (kind === "browser") {
+      if (side === "browser") setSide("rail");
+      else if (workbenchActions.current?.showBrowser) workbenchActions.current.showBrowser();
+      else setSide("browser");
+      return;
+    }
+    if (kind === "files") {
+      if (workbenchActions.current?.toggleTool) workbenchActions.current.toggleTool("files");
+      else setSide("files");
+      return;
+    }
     setSide(side === kind ? "rail" : kind);
   };
-  const setBrowserOpen = React.useCallback(
-    on => setSides(m => updateEntry(m, planKey, "rail", s => (on ? "browser" : s === "browser" ? "rail" : s))), [planKey]);
-  const setFilesOpen = React.useCallback(
-    on => setSides(m => updateEntry(m, planKey, "rail", s => (on ? "files" : s === "files" ? "rail" : s))), [planKey]);
+  const setBrowserOpen = React.useCallback(on => {
+    if (on) {
+      if (workbenchActions.current?.showBrowser) workbenchActions.current.showBrowser();
+      else setSide("browser");
+      return;
+    }
+    setSides(m => updateEntry(m, planKey, "rail", s => s === "browser" ? "rail" : s));
+  }, [planKey, setSide]);
+  const setFilesOpen = React.useCallback(on => {
+    if (on) {
+      if (workbenchActions.current?.openTool) workbenchActions.current.openTool("files");
+      else setSide("files");
+    } else if (side === "browser") workbenchActions.current?.toggleTool?.("files");
+  }, [setSide]);
   const tabCollapseOverrides = entryOf(collapseOverrides, planKey, NO_COLLAPSE_OVERRIDES);
   const handleToggleCollapse = React.useCallback(
     (id, collapsed) => setCollapseOverrides(m => updateEntry(m, planKey, NO_COLLAPSE_OVERRIDES, o => ({ ...o, [id]: !collapsed }))),
@@ -282,20 +300,10 @@ function App() {
   // every card. omp reports a tool path relative to the tab's folder, Rust
   // reads a relative path as repo-root-relative, so it goes over absolute.
   const gitProject = activeProject.path ?? null;
-  const handleOpenFile = React.useCallback(
-    path => setGitOpen({ path: _gitAbsolutePath(gitProject, path), project: gitProject }),
-    [gitProject]);
-  const closeGit = React.useCallback(() => setGitOpen(null), []);
   // A read card's path: the preview, bound to this tab.
   const handlePreviewFile = React.useCallback(
     target => setPreview({ key: planKey, target }), [planKey]);
   const closePreview = React.useCallback(() => setPreview(null), []);
-  const previewToGit = React.useCallback(path => { setPreview(null); handleOpenFile(path); }, [handleOpenFile]);
-  // The git browser and the files panel refetch when this count rises;
-  // counted only while one is open, and handed over as a number so
-  // streaming frames that finish no edit leave the memoised browser alone.
-  const gitEdits = React.useMemo(() => (gitOpen ? _gitFinishedEdits(messages) : 0), [gitOpen, messages]);
-  const filesEdits = React.useMemo(() => (side === "files" ? _gitFinishedEdits(messages) : 0), [side, messages]);
   // Collapse all / Expand all: one toggle per block in this tab, replacing
   // the tab's earlier ones; later blocks follow the modes again.
   const handleCollapseAll = (collapsed) => setCollapseOverrides(m => updateEntry(m, planKey, NO_COLLAPSE_OVERRIDES,
@@ -497,12 +505,24 @@ function App() {
   // startup default / empty-workspace pick, which must reload the omp layer.
   const keymap = useKeymap(bridge, activeProfileId);
 
-  // One shell per tab, in a panel above the composer (app/use-terminal.jsx).
-  // Terminal tabs share the per-tab shell machinery under their own ids.
+  // Terminal-only desktop tabs and the Workbench share one PTY controller.
   const ttabIdsKey = ttabs.tabs.map(x => x.id).join("\0");
   const shellIds = React.useMemo(() => (ttabIdsKey ? [...sessionIds, ...ttabIdsKey.split("\0")] : sessionIds), [sessionIds, ttabIdsKey]);
+  const browser = useBrowser({
+    bridge, activeSessionId: activeProject.id, sessionIds, open: side === "browser", setOpen: setBrowserOpen, tweaks: t, setTweak,
+    close: () => toggleSide("browser"),
+  });
+  const dock = useDock({ browser, openSide: setSide, activeSessionId: activeProject.id, sessionIds });
+  const handleTerminalAutoOpen = React.useCallback(sid => {
+    if (sid !== planKey) return;
+    setStab(window.OMP_SETTINGS_TAB.selectProject);
+    setTtabs(window.OMP_TERMINAL_TABS.selectProject);
+    dock.openTool("terminal");
+  }, [planKey, dock.openTool]);
+  const terminalVisible = !stab.active && ((side === "browser" && dock.activeKind === "tool" && dock.activeTarget === "terminal") || Boolean(ttabs.active));
   const terminal = useTerminal({
-    bridge, activeSessionId: ttabs.active ?? planKey, sessionIds: shellIds, tweaks: t, setTweak, appearance,
+    bridge, activeSessionId: ttabs.active ?? planKey, sessionIds: shellIds, tweaks: t, appearance,
+    visible: terminalVisible, onAutoOpen: handleTerminalAutoOpen,
   });
   const openTerminalTab = async () => {
     if (!bridge || !activeProject.id) return;
@@ -528,14 +548,7 @@ function App() {
 
   const updater = useUpdater({ bridge, autoCheck: t.updateCheck ?? true, skipped: t.skippedUpdate, setTweak });
 
-  // The browser panel (app/use-browser.jsx). `activeProject.id`, like the
-  // widgets below, not `activeSessionId`, which keeps a closed tab's id.
-  const browser = useBrowser({
-    bridge, activeSessionId: activeProject.id, sessionIds, open: side === "browser", setOpen: setBrowserOpen, tweaks: t, setTweak,
-    close: () => toggleSide("browser"),
-  });
-  // The agent browsing in the shown tab opens its panel (fork), so the user
-  // watches smoke tests and flows live instead of them running unseen.
+  // Agent browser work opens the same Browser tab the user can select.
   React.useEffect(() => {
     let off = null, gone = false;
     bridge?.onBrowserAgent?.(sid => { if (sid === activeProject.id) setBrowserOpen(true); })
@@ -543,21 +556,68 @@ function App() {
     return () => { gone = true; off?.(); };
   }, [bridge, activeProject.id, setBrowserOpen]);
 
-  // The files panel (app/use-file-comments.jsx): per-tab explain / comment
-  // marks on project files, sent with the next message like the browser's
-  // annotation chips.
+  const openWorkbenchTool = React.useCallback(toolId => {
+    setStab(window.OMP_SETTINGS_TAB.selectProject);
+    setTtabs(window.OMP_TERMINAL_TABS.selectProject);
+    dock.openTool(toolId);
+    if (toolId === "terminal") terminal.open(planKey);
+  }, [dock.openTool, terminal.open, planKey]);
+  const toggleWorkbenchTool = React.useCallback(toolId => {
+    if (side === "browser" && dock.activeKind === "tool" && dock.activeTarget === toolId) {
+      setSide("rail");
+      return;
+    }
+    openWorkbenchTool(toolId);
+  }, [side, dock.activeKind, dock.activeTarget, openWorkbenchTool, setSide]);
+  const showWorkbenchBrowser = React.useCallback(() => {
+    setStab(window.OMP_SETTINGS_TAB.selectProject);
+    setTtabs(window.OMP_TERMINAL_TABS.selectProject);
+    dock.showBrowser();
+  }, [dock.showBrowser]);
+  const hideWorkbenchTool = React.useCallback(toolId => {
+    if (side === "browser" && dock.activeKind === "tool" && dock.activeTarget === toolId) setSide("rail");
+  }, [side, dock.activeKind, dock.activeTarget, setSide]);
+  workbenchActions.current = { openTool: openWorkbenchTool, toggleTool: toggleWorkbenchTool, hideTool: hideWorkbenchTool, showBrowser: showWorkbenchBrowser };
+  React.useEffect(() => {
+    if (storedSide === "files") openWorkbenchTool("files");
+  }, [storedSide, openWorkbenchTool]);
+
+  const handleOpenFile = React.useCallback(path => {
+    const target = _gitAbsolutePath(gitProject, path);
+    setChangesTargets(current => ({ ...current, [planKey]: { path: target, version: (current[planKey]?.version ?? 0) + 1 } }));
+    openWorkbenchTool("changes");
+  }, [gitProject, planKey, openWorkbenchTool]);
+  const previewToChanges = React.useCallback(path => { setPreview(null); handleOpenFile(path); }, [handleOpenFile]);
+  const changesTarget = entryOf(changesTargets, planKey, { path: null, version: 0 });
+  const workbenchIdsKey = sessionIds.join("\0");
+  React.useEffect(() => {
+    const activeIds = new Set(workbenchIdsKey ? workbenchIdsKey.split("\0") : []);
+    if (activeProject.id) activeIds.add(activeProject.id);
+    setChangesTargets(current => {
+      const next = Object.fromEntries(Object.entries(current).filter(([id]) => activeIds.has(id)));
+      return Object.keys(next).length === Object.keys(current).length ? current : next;
+    });
+  }, [workbenchIdsKey, activeProject.id]);
+  const filesOpen = side === "browser" && dock.activeKind === "tool" && dock.activeTarget === "files";
+  const changesEdits = React.useMemo(() => dock.state.tools.includes("changes") ? _gitFinishedEdits(messages) : 0, [dock.state.tools, messages]);
+  const filesEdits = React.useMemo(() => filesOpen ? _gitFinishedEdits(messages) : 0, [filesOpen, messages]);
+  // Files data and marks remain keyed by session even as the dock changes tools.
   const files = useFileComments({
-    bridge, tabId: activeProject.id, sessionIds, open: side === "files", setOpen: setFilesOpen,
+    bridge, tabId: activeProject.id, sessionIds, open: filesOpen, setOpen: setFilesOpen,
     project: activeProject, edits: filesEdits,
   });
-  const dock = useDock({ browser, openSide: setSide, activeSessionId: activeProject.id });
   browser.dock = dock;
   browser.terminal = terminal;
   browser.files = files;
-  browser.project = activeProject.path ?? null;
+  browser.project = gitProject;
+  browser.branch = activeProject.branch ?? null;
+  browser.sessionIds = sessionIds;
+  browser.changesTarget = changesTarget;
+  browser.changesEdits = changesEdits;
+  browser.openWorkbenchTool = openWorkbenchTool;
   browser.submitKey = t.submitKey;
   browser.onSendNow = () => handleSend("", []);
-  browser.onOpenGit = handleOpenFile;
+  browser.onOpenChanges = handleOpenFile;
   // A comment added as a chip (a chat quote, a file mark, a browser
   // annotation) closed the form the focus was in: the composer takes it, so
   // the send chord sends the chips. Only a count that grew within one tab:
@@ -573,7 +633,7 @@ function App() {
   const previewToFiles = React.useCallback(
     (path, range) => { setPreview(null); filesOpenAt({ path, range }); }, [filesOpenAt]);
   // Clicks on links in the agent's markdown: a project file opens the
-  // preview (Ctrl/⌘-click: the git browser, Alt-click: the files panel);
+  // preview (Ctrl/⌘-click: Changes, Alt-click: Files);
   // anything else goes on to the browser panel's localhost handler.
   // Without this a relative link would navigate the webview, which
   // navigation_guard.rs silently blocks.
@@ -916,7 +976,7 @@ function App() {
     else if (c.name === "collapse-all")  { handleCollapseAll(true); }
     else if (c.name === "expand-all")    { handleCollapseAll(false); }
     else if (c.name === "settings")  { openSettings(); }
-    else if (c.name === "terminal")  { terminal.toggle(planKey); }
+    else if (c.name === "terminal")  { toggleWorkbenchTool("terminal"); }
   };
 
   const handleResumeSession = async (session) => {
@@ -1079,7 +1139,7 @@ function App() {
     "app.interrupt":           () => {
       // Only abort when no overlay is open (overlays handle Escape themselves),
       // and never from the Settings page, which covers the chat.
-      if (stab.active || bridgeOpen || historyOpen || gitOpen || rulesOpen || statsOpen || accountsOpen || promptHistoryOpen || planOpen || updater.open) return;
+      if (stab.active || bridgeOpen || historyOpen || rulesOpen || statsOpen || accountsOpen || promptHistoryOpen || planOpen || updater.open) return;
       if (streaming) handleAbort();
     },
     "app.thinking.cycle":      cycleThinking,
@@ -1114,7 +1174,7 @@ function App() {
     "desktop.tab.moveLeft":    () => shiftActiveProject(-1),
     "desktop.tab.moveRight":   () => shiftActiveProject(1),
     "desktop.panel.todo":      () => setPlanOpen(v => !v),
-    "desktop.panel.changes":   () => setGitOpen(v => (v ? null : { path: null })),
+    "desktop.panel.changes":   () => toggleWorkbenchTool("changes"),
     "desktop.panel.rules":     () => setRulesOpen(v => !v),
     "desktop.panel.stats":     () => { setAccountsOpen(false); setStatsOpen(v => !v); },
     "desktop.composer.promptHistory": () => setPromptHistoryOpen(v => !v),
@@ -1123,9 +1183,9 @@ function App() {
     "desktop.update.check":    updater.check,
     "desktop.chat.collapseAll": () => handleCollapseAll(true),
     "desktop.chat.expandAll":  () => handleCollapseAll(false),
-    "desktop.terminal.toggle": () => terminal.toggle(planKey),
+    "desktop.terminal.toggle": () => toggleWorkbenchTool("terminal"),
     "desktop.browser.toggle":  () => toggleSide("browser"),
-    "desktop.files.toggle":    () => toggleSide("files"),
+    "desktop.files.toggle":    () => toggleWorkbenchTool("files"),
     "desktop.panel.work":      () => toggleSide("work"),
     "desktop.panel.insights":  () => toggleSide("insights"),
     "desktop.chat.new":        () => newChat(),
@@ -1190,17 +1250,14 @@ function App() {
 
   // Resizable columns beside the chat (#41): which are shown, and their
   // widths as CSS variables on `.workspace`. Browser full view hides the
-  // chat and the split pane (layout/browser.css), files full view the chat,
-  // the split pane and the column's handle (layout/files.css): only the
-  // sidebar is left.
+  // chat and the split pane (layout/browser.css).
   const workspaceRef = React.useRef(null);
   const browserFull = side === "browser" && browser.fullView;
-  const filesFull = side === "files" && files.fullView;
   const panelFull = (side === "work" || side === "insights") && wideSide === side;
   React.useEffect(() => { if (wideSide && side !== wideSide) setWideSide(null); }, [side, wideSide]);
-  const splitShown = showSplit && !browserFull && !filesFull && !panelFull;
+  const splitShown = showSplit && !browserFull && !panelFull;
   // Fork: Work and Insights take the conversation tree's column (and width).
-  const sideRail = side === "files" ? "files" : side === "tree" || side === "work" || side === "insights" ? "tree" : side !== "browser" && showRail ? "rail" : null;
+  const sideRail = side === "tree" || side === "work" || side === "insights" ? "tree" : side !== "browser" && showRail ? "rail" : null;
   const panes = usePaneWidths({
     tweaks: t, setTweak, workspaceRef,
     open: [showSidebar && "sidebar", splitShown && "split", sideRail].filter(Boolean),
@@ -1222,7 +1279,7 @@ function App() {
     profiles, startupProfileId, onSetStartupProfile: handleSetStartupProfile,
     approvalModes, sessions, activeProject,
     widgets, widgetTweakKey: _widgetTweakKey, extToggles, keyOpts: settingsKeyOpts,
-    panes, terminalHeight: terminal.height, updater,
+    panes, updater,
     goal: { profileId: activeProfileId }, models, readAloud,
     openApprovals: () => setRulesOpen(true),
     section: stab.section,
@@ -1307,7 +1364,7 @@ function App() {
               />
             )}
             {showSidebar && <ResizeHandle className="at-sidebar" {...panes.handle("sidebar")} />}
-            <div ref={stageRef} style={panes.stageStyle} className={`stage ${side === "browser" ? `with-browser${browserFull ? " browser-full" : ""}` : sideRail ? `with-${sideRail}${filesFull ? " files-full" : ""}${panelFull ? " panel-full" : ""}` : ""}`}>
+            <div ref={stageRef} style={panes.stageStyle} className={`stage ${side === "browser" ? `with-browser${browserFull ? " browser-full" : ""}` : sideRail ? `with-${sideRail}${panelFull ? " panel-full" : ""}` : ""}`}>
               <main className="session" onFocusCapture={prAutomation.onConversationFocus}>
                 {noTab ? (
                   <EmptyWorkspace notes={workspaceNotes} screen={t.startScreen} paused={stab.active}
@@ -1342,7 +1399,6 @@ function App() {
                     startPaused={stab.active}
                   />
                   <ChatQuotePopover onAdd={addQuote} submitKey={t.submitKey} />
-                  <TerminalPanels sessions={sessions} activeId={planKey} terminal={terminal} />
                   <Composer
                     sessionId={planKey}
                     sessionIds={sessionIds}
@@ -1436,14 +1492,12 @@ function App() {
               )}
 
               <div className="browser-slot">
-                {side === "browser" && <BrowserDock ui={browser} stageRef={stageRef} room={panes.browserRoom} />}
+                <BrowserDock ui={browser} stageRef={stageRef} room={panes.browserRoom} visible={side === "browser" && !stab.active} />
               </div>
               {side === "browser" ? null : side === "work" ? (
                 <WorkPanel onAddToChat={handleInsertDraft} />
               ) : side === "insights" ? (
                 <InsightsPanel projectPath={activeProject.path ?? null} onAsk={handleInsertDraft} />
-              ) : side === "files" ? (
-                <FilesPanel key={planKey} ui={files} canSendNow={!goalUi.mode} onSendNow={() => handleSend("", [])} onOpenGit={handleOpenFile} submitKey={t.submitKey} />
               ) : side === "tree" ? (
                 <ConversationTree
                   model={convTree.model} currentFile={convTree.currentFile} error={convTree.error}
@@ -1507,15 +1561,9 @@ function App() {
                 open: side === "tree", onToggle: () => toggleSide("tree"),
                 onRefresh: convTree.refresh, canRefresh: !convTree.loading && !!convTree.key,
               }}
-              browser={{ open: side === "browser", onToggle: () => toggleSide("browser") }}
-              files={{
-                open: side === "files", onToggle: () => toggleSide("files"),
-                fullView: files.fullView, onFullView: files.setFullView,
-              }}
-              terminal={{ open: _TERM_entryOf(terminal.state, planKey).open, onToggle: () => terminal.toggle(planKey) }}
+              workbench={{ open: side === "browser", onToggle: () => toggleSide("browser") }}
               work={{ open: side === "work", onToggle: () => toggleSide("work"), fullView: wideSide === "work", onFullView: on => setWideSide(on ? "work" : null) }}
               insights={{ open: side === "insights", onToggle: () => toggleSide("insights"), fullView: wideSide === "insights", onFullView: on => setWideSide(on ? "insights" : null) }}
-              onGit={() => setGitOpen({ path: null })}
             />
           </div>
           {/* Full window width under the workspace: no side column (rail,
@@ -1557,18 +1605,8 @@ function App() {
         />
       )}
 
-      {gitOpen && (
-        // Remounted per project, so no view state carries across; an
-        // edit-card path preselects only in the project it came from. The
-        // branch and the finished-edit count drive its refetches
-        // (app/use-git-browser.jsx).
-        <GitBrowser key={gitProject ?? ""} bridge={bridge}
-          initialPath={gitOpen.project === gitProject ? gitOpen.path : null}
-          onClose={closeGit} branch={activeProject.branch ?? null} edits={gitEdits} project={gitProject} />
-      )}
-
       {preview && preview.key === planKey && (
-        <FilePreview target={preview.target} onClose={closePreview} onOpenGit={previewToGit} onComment={previewToFiles} />
+        <FilePreview target={preview.target} onClose={closePreview} onOpenChanges={previewToChanges} onComment={previewToFiles} />
       )}
 
       {rulesOpen && (

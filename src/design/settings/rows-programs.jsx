@@ -6,8 +6,6 @@
                      `default`, the shells installed here (Rust's list) and
                      "other…" (Rust's file dialog); saved with
                      `setTerminalShell`. Running terminals keep theirs.
-     terminalHeight  the shared panel height (read-only; set by dragging a
-                     panel's top edge)
      chromium        the browser new panels launch (Rust's `browser.json`,
                      `browserSettings`): `automatic` (hint: what detection
                      finds now), the installed browsers, the stored custom
@@ -45,17 +43,6 @@ function _SRP_Shell({ row, ctx, query }) {
   );
 }
 
-// `modified` / `onReset` come from the page (the schema row's `terminalHeight` key).
-function _SRP_TerminalHeight({ row, ctx, query, modified, onReset }) {
-  const Row = window.SettingsRow;
-  return (
-    <Row label={row.label} desc={row.desc} query={query}
-      modified={modified} onReset={onReset}>
-      <span className="st-ro">{ctx.terminalHeight} px</span>
-    </Row>
-  );
-}
-
 /** Tooltip: the stored path, else what `automatic` resolves to now. */
 function _SRP_chromiumTitle(settings) {
   if (!settings) return undefined;
@@ -80,6 +67,5 @@ function _SRP_Chromium({ row, ctx, query }) {
 
 Object.assign(window.OMP_SETTINGS_ROWS = window.OMP_SETTINGS_ROWS || {}, {
   shell: _SRP_Shell,
-  terminalHeight: _SRP_TerminalHeight,
   chromium: _SRP_Chromium,
 });

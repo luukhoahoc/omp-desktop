@@ -12,7 +12,7 @@
 const { BrowserPanel: _BD_Panel, ResizeHandle: _BD_Handle } = window;
 const { clampWidth: _BD_clamp, maxWidth: _BD_max, MIN_WIDTH: _BD_MIN } = window.OMP_BROWSER;
 
-function BrowserDock({ ui, stageRef, room }) {
+function BrowserDock({ ui, stageRef, room, visible = true }) {
   // The stage's right edge is read once, at the press: a read per move
   // would force a layout of the transcript the previous move just resized.
   const drag = window.useEdgeDrag({
@@ -23,7 +23,7 @@ function BrowserDock({ ui, stageRef, room }) {
   const width = _BD_clamp(drag.size ?? ui.width, room);
 
   return (
-    <div className="browser-dock" style={ui.fullView ? undefined : { width }}>
+    <div className={`browser-dock${visible ? "" : " is-hidden"}`} aria-hidden={!visible} style={ui.fullView ? undefined : { width }}>
       {!ui.fullView && (
         <_BD_Handle
           edge="left"

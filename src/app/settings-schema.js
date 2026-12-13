@@ -81,8 +81,8 @@
           { options: opts(["rail", "tree", "browser"]) }),
         tweak("sidebar", "toggle", "Project sidebar", "The list of projects and their tabs on the left. `Ctrl+B` toggles it.", "projects"),
         tweak("tabBar", "toggle", "Tab strip", "Tabs in a strip under the header as well as in the sidebar. Terminal tabs and Settings bring the strip back while they are open.", "tabs tab bar strip"),
-        custom("widths", "Column widths", "Drag a column edge to resize it, double-click the edge to reset one.", "width resize pane sidebar rail tree files split browser",
-          { keys: ["sidebarWidth", "railWidth", "treeWidth", "filesWidth", "splitWidth", "browserWidth"] }),
+        custom("widths", "Column widths", "Drag a column edge to resize it, double-click the edge to reset one.", "width resize pane sidebar rail tree split browser",
+          { keys: ["sidebarWidth", "railWidth", "treeWidth", "splitWidth", "browserWidth"] }),
       ] },
     ] },
     { id: "chat", icon: "thinking", title: "Chat", blurb: "How tool calls and thinking show up in the transcript.", groups: [
@@ -158,15 +158,14 @@
         custom("sttSettings", "Voice to text", "omp's on-device dictation behind the composer's microphone, or OMP Desktop's native local Qwen3-ASR / Whisper Turbo engine.", "stt dictation speech microphone whisper parakeet qwen3 silero vulkan language vietnamese live voice model download"),
       ] },
     ] },
-    { id: "terminal", icon: "terminal", title: "Terminal", blurb: "The shell panel under the chat. Each tab has its own shell, started in the tab's project folder.", groups: [
+    { id: "terminal", icon: "terminal", title: "Terminal", blurb: "The shell shared by each tab's Workbench Terminal and its terminal-only desktop view; both start in that tab's project folder.", groups: [
       { name: "Shell", src: "terminal.json", rows: [
         custom("shell", "Shell", "What new terminals run. Running ones keep their shell. `default` runs your default shell.", "powershell pwsh bash cmd"),
       ] },
-      { name: "Panel", rows: [
-        tweak("terminalAutoOpen", "toggle", "Open with new tab", "Show the terminal panel when a tab opens.", "auto"),
+      { name: "Workbench", rows: [
+        tweak("terminalAutoOpen", "toggle", "Open with new tab", "Open Terminal in the Workbench when a new tab opens.", "auto"),
         tweak("terminalScrollback", "seg", "Scrollback", "Lines you can scroll back in each terminal. More costs memory per open shell.", "history lines buffer",
           { options: opts([1000, 5000, 10000, 50000]) }),
-        custom("terminalHeight", "Height", "Shared by all tabs. Drag the panel's top edge to change it.", "size", { keys: ["terminalHeight"] }),
       ] },
     ] },
     { id: "browser", icon: "web", title: "Browser", blurb: "The Chromium panel the agent and you share in each tab.", groups: [

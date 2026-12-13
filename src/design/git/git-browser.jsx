@@ -19,9 +19,9 @@ const { listRows: _GB_listRows, stepFile: _GB_stepFile } = window.OMP_GIT_BROWSE
 
 // Memoised: App re-renders on every streamed frame, and none of them touch
 // these props (`edits` is a count, not the transcript).
-const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath, branch, edits, project, embedded }) {
+const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath, initialPathVersion, branch, edits, project, embedded, active = true, sessionId, sessionIds }) {
   window.OMP_I18N.useLocale();
-  const g = window.useGitBrowser({ bridge, initialPath, branch, edits, ship: Boolean(embedded) });
+  const g = window.useGitBrowser({ bridge, sessionId, sessionIds, active, initialPath, initialPathVersion, branch, edits, ship: Boolean(embedded) });
   const rootRef = React.useRef(null);
   const viewRef = React.useRef(null);   // the file view's { next, prev, toggleFull }
   // The worktree manager (git/worktree-panel.jsx), open over this browser.
@@ -30,10 +30,11 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
   // The dialog takes focus, so keystrokes never reach the hidden composer;
   // on close the focus goes back where it was (the composer, usually).
   React.useEffect(() => {
-    const restore = document.activeElement;
+    if (!active) return undefined;
+    const restore = embedded ? null : document.activeElement;
     rootRef.current?.focus();
     return () => { restore?.focus?.(); };
-  }, []);
+  }, [active, embedded]);
 
   // Escape closes the browser, unless something already handled the key or
   // a modal stacked above it holds the focus: those all render in a
@@ -44,6 +45,7 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
   // window keymap (use-keymap.jsx), which prevents Escape for
   // `app.interrupt` and skips an already prevented one, so no turn aborts.
   React.useEffect(() => {
+    if (!active || embedded) return undefined;
     const onKey = e => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       const focus = document.activeElement;
@@ -53,13 +55,13 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, active, embedded]);
 
   // Single-key shortcuts for reading a diff, off while a field is being
   // typed in (the filter, the history find) or a modifier is held (the
   // window keymap owns those chords).
   const onKeyDown = e => {
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!active || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.target.closest("input, textarea, select, [contenteditable]")) return;
     const stepBy = delta => {
       const rows = _GB_listRows(g.tree, g.expanded, Boolean(g.commitSha) || g.changedOnly, g.filter);
@@ -95,10 +97,10 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
   const unbornChip = repo && !repo.head ? <span className="gitb-ref none" title={OMP_TR("unborn branch")}>{OMP_TR("no commits")}</span> : null;
 
   const content = (
-    <div className={`gitb${embedded ? " embedded" : ""}`} ref={rootRef} role="dialog" aria-modal="true" aria-label={OMP_TR("git browser")} tabIndex={-1} onKeyDown={onKeyDown}>
+    <div className={`gitb${embedded ? " embedded" : ""}`} ref={rootRef} role={embedded ? "tabpanel" : "dialog"} aria-modal={embedded ? undefined : "true"} aria-label={OMP_TR(embedded ? "Changes" : "git browser")} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="gitb-head">
         <_GB_Icon name="branch" size={13} color="var(--accent)" />
-        <span className="gitb-title">git</span>
+        <span className="gitb-title">{embedded ? OMP_TR("Changes") : "git"}</span>
         {repo && <span className="gitb-project">{repo.name}</span>}
         {headChip}{unbornChip}
         {repo && (repo.ahead || repo.behind) ? (
@@ -109,7 +111,7 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
         </span>
         <button type="button" className="btn ghost" onClick={() => setWorktreesOpen(true)} title={OMP_TR("worktrees")} aria-label={OMP_TR("worktrees")}><_GB_Icon name="branch" size={12} /></button>
         <button type="button" className="btn ghost" onClick={g.refresh} title={OMP_TR("refresh")} aria-label={OMP_TR("refresh")}><_GB_Icon name="refresh" size={12} /></button>
-        <button type="button" className="btn ghost" onClick={onClose} title={OMP_TR("close (Esc)")} aria-label={OMP_TR("close")}><_GB_Icon name="close" size={12} /></button>
+        {!embedded && <button type="button" className="btn ghost" onClick={onClose} title={OMP_TR("close (Esc)")} aria-label={OMP_TR("close")}><_GB_Icon name="close" size={12} /></button>}
       </div>
       {g.error ? (
         (() => {
@@ -145,7 +147,7 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
     return (
       <>
         {content}
-        {worktreesOpen && <window.WorktreePanel bridge={bridge} repoPath={project} onClose={() => setWorktreesOpen(false)} onOpened={onClose} />}
+        {active && worktreesOpen && <window.WorktreePanel bridge={bridge} repoPath={project} onClose={() => setWorktreesOpen(false)} onOpened={onClose} />}
       </>
     );
   }
@@ -155,7 +157,7 @@ const GitBrowser = React.memo(function GitBrowser({ bridge, onClose, initialPath
       onMouseDown={e => { downOnScrim.current = e.target === e.currentTarget; }}
       onClick={e => { if (downOnScrim.current && e.target === e.currentTarget) onClose(); downOnScrim.current = false; }}>
       {content}
-      {worktreesOpen && <window.WorktreePanel bridge={bridge} repoPath={project} onClose={() => setWorktreesOpen(false)} onOpened={onClose} />}
+      {active && worktreesOpen && <window.WorktreePanel bridge={bridge} repoPath={project} onClose={() => setWorktreesOpen(false)} onOpened={onClose} />}
     </div>
   );
 });

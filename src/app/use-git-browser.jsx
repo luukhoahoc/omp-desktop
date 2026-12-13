@@ -1,21 +1,18 @@
-/* app/use-git-browser.jsx — data flow of the git browser (design/git/*.jsx):
+/* app/use-git-browser.jsx — data flow of the Changes Workbench tool:
    the Rust `git_browser_*` commands (via OMP_BRIDGE.gitBrowser*) → panes.
    Rust does every git read; this hook holds the view state (browsed
    commit, selection, expanded dirs, changed-only, filter) and fetches.
 
-   Mounted only while the browser is open. Status and log load in parallel
-   on mount; the file pane follows the selection (working-tree or commit
-   variant by mode); a history click browses that commit (its touched files
-   replace the tree, the first one is selected), the working-tree row
-   returns. The working tree (status, its file) refetches on the refresh
-   button, after stage/discard, when the active tab's branch changes and
-   when an edit/write tool card finishes; the log on the refresh button and
-   a branch change; a commit and its files never (a commit cannot change).
-   The embedded ship bar optionally adds staged paths, remotes and
-   session-bound commit/push/PR actions; the modal opts out of that state.
-   A project change remounts the browser (app-live.jsx keys it). Each fetch
-   is tagged with what it was for, so only the newest lands and a previous
-   file never shows under a new selection. */
+   The Workbench keeps this hook mounted while its tool tab is inactive;
+   `active` gates bridge reads while the selected Changes tab is visible.
+   Status and log load in parallel; the file pane follows the selection
+   (working-tree or commit variant by mode); a history click browses that
+   commit (its touched files replace the tree, the first one is selected),
+   and the working-tree row returns. The working tree refetches on refresh,
+   after stage/discard, branch changes and finished edit/write cards; the log
+   refetches on refresh and branch changes. View state is cached per desktop
+   session and pruned when that session closes. Each fetch is tagged so only
+   the newest lands and a previous file never shows under a new selection. */
 
 const {
   changedDirs: _UGB_changedDirs, ancestorDirs: _UGB_ancestorDirs, firstFile: _UGB_firstFile,
@@ -23,6 +20,16 @@ const {
 } = window.OMP_GIT_BROWSER;
 
 const _UGB_NO_PROJECT = "this tab has no project folder";
+const _UGB_VIEW_CACHE = new Map();
+
+function _ugbView(sid, initialPath) {
+  let view = _UGB_VIEW_CACHE.get(sid);
+  if (!view) {
+    view = { commitSha: null, selected: initialPath || null, expanded: new Set(), changedOnly: false, filter: "", worktreeSelected: null, expandedInit: false, commitPicked: null };
+    _UGB_VIEW_CACHE.set(sid, view);
+  }
+  return view;
+}
 
 /** `{ value, error }` of a bridge result (`{ok, value | error}`, or null
  *  for a tab without a project folder). */
@@ -33,7 +40,7 @@ function _ugbResult(res) {
 
 /** `edits`: the count of finished edit/write cards (OMP_GIT_BROWSER
  *  `finishedEdits`); a rise means a file on disk changed. */
-function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
+function useGitBrowser({ bridge, sessionId, sessionIds, active = true, initialPath, initialPathVersion, branch, edits, ship }) {
   const [nonce, setNonce] = React.useState(0);
   // A change refetches the log; with `edits`, the working tree too.
   const logTick = `${branch ?? ""}\0${nonce}`;
@@ -74,33 +81,44 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
       value => `#${value?.number ?? ""} ${value?.url ?? ""}`),
   [bridge, runShipAction]);
 
-  // The browsed commit; null = the working tree.
-  const [commitSha, setCommitSha] = React.useState(null);
-  const [selected, setSelected] = React.useState(initialPath || null);
-  const [expanded, setExpanded] = React.useState(() => new Set());
-  const [changedOnly, setChangedOnly] = React.useState(false);
-  const [filter, setFilter] = React.useState("");
-
+  const sid = sessionId || "default";
+  const [, setViewTick] = React.useState(0);
+  const view = _ugbView(sid, initialPath);
+  const updateView = React.useCallback((change) => {
+    const prev = _ugbView(sid, initialPath);
+    const patch = typeof change === "function" ? change(prev) : change;
+    _UGB_VIEW_CACHE.set(sid, { ...prev, ...patch });
+    setViewTick((tick) => tick + 1);
+  }, [sid, initialPath]);
+  const setCommitSha = React.useCallback(value => updateView(prev => ({ commitSha: typeof value === "function" ? value(prev.commitSha) : value })), [updateView]);
+  const setSelected = React.useCallback(value => updateView(prev => ({ selected: typeof value === "function" ? value(prev.selected) : value })), [updateView]);
+  const setExpanded = React.useCallback(value => updateView(prev => ({ expanded: typeof value === "function" ? value(prev.expanded) : value })), [updateView]);
+  const setChangedOnly = React.useCallback(value => updateView(prev => ({ changedOnly: typeof value === "function" ? value(prev.changedOnly) : value })), [updateView]);
+  const setFilter = React.useCallback(value => updateView(prev => ({ filter: typeof value === "function" ? value(prev.filter) : value })), [updateView]);
+  const { commitSha, selected, expanded, changedOnly, filter } = view;
   const [status, setStatus] = React.useState({ value: null, error: null });
   const [log, setLog] = React.useState({ value: null, error: null });
   const [commit, setCommit] = React.useState({ sha: null, value: null, error: null });
   const [file, setFile] = React.useState({ key: null, value: null, error: null });
-
-  // The working-tree selection, saved when a commit is browsed and restored
-  // when the working-tree row is clicked.
-  const worktreeSelected = React.useRef(null);
-  // The dirs holding changes open once, on the first status; later
-  // refreshes keep what the user folded.
-  const expandedInit = React.useRef(false);
-  // Read by the status callback: it picks a working-tree file only while the
-  // working tree is on screen.
   const commitShaRef = React.useRef(commitSha);
   commitShaRef.current = commitSha;
-  // The commit whose first touched file was selected: a refresh of the same
-  // commit keeps the selection.
-  const commitPicked = React.useRef(null);
+
+  const idsKey = (sessionIds ?? []).join("\0");
+  React.useEffect(() => {
+    const ids = new Set(idsKey ? idsKey.split("\0") : []);
+    for (const id of _UGB_VIEW_CACHE.keys()) if (!ids.has(id)) _UGB_VIEW_CACHE.delete(id);
+  }, [idsKey]);
+
+  const targetRef = React.useRef({ sid, version: initialPathVersion });
+  React.useEffect(() => {
+    const prev = targetRef.current;
+    targetRef.current = { sid, version: initialPathVersion };
+    if (prev.sid !== sid || prev.version === initialPathVersion) return;
+    updateView({ commitSha: null, selected: initialPath ?? null, worktreeSelected: null, commitPicked: null });
+  }, [sid, initialPathVersion, initialPath, updateView]);
 
   React.useEffect(() => {
+    if (!active) return undefined;
     let current = true;
     bridge.gitBrowserStatus().then(res => {
       if (!current) return;
@@ -109,10 +127,9 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
       if (ship) setStaged(Array.isArray(r.value?.staged) ? r.value.staged : []);
       const tree = r.value?.tree;
       if (!tree) return;
-      if (!expandedInit.current) {
-        expandedInit.current = true;
+      if (!_ugbView(sid, initialPath).expandedInit) {
         const open = _UGB_changedDirs(tree);
-        setExpanded(prev => new Set([...prev, ...open]));
+        updateView(prev => prev.expandedInit ? {} : { expanded: new Set([...prev.expanded, ...open]), expandedInit: true });
       }
       // Nothing picked yet (no initial path, or a discard deleted it):
       // the first changed file.
@@ -120,10 +137,10 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
       setSelected(prev => prev ?? _UGB_firstFile(tree, true)?.path ?? null);
     });
     return () => { current = false; };
-  }, [bridge, tick, ship]);
+  }, [bridge, tick, ship, active, sid, initialPath, updateView]);
 
   React.useEffect(() => {
-    if (!ship) return undefined;
+    if (!active || !ship) return undefined;
     let current = true;
     bridge.shipRemotes().then(res => {
       if (!current) return;
@@ -133,32 +150,33 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
       if (current) setRemotes([]);
     });
     return () => { current = false; };
-  }, [bridge, ship, tick]);
+  }, [bridge, ship, tick, active, sid]);
 
   React.useEffect(() => {
+    if (!active) return undefined;
     let current = true;
     bridge.gitBrowserLog().then(res => {
       if (current) setLog(_ugbResult(res));
     });
     return () => { current = false; };
-  }, [bridge, logTick]);
+  }, [bridge, logTick, active, sid]);
 
   // Commit mode: the commit's touched files; the selection moves to the
   // first of them when the commit (not a refresh of it) arrives.
   React.useEffect(() => {
-    if (!commitSha) return undefined;
+    if (!active || !commitSha) return undefined;
     let current = true;
     bridge.gitBrowserCommit(commitSha).then(res => {
       if (!current) return;
       const r = _ugbResult(res);
       setCommit({ sha: commitSha, ...r });
-      if (r.value && commitPicked.current !== commitSha) {
-        commitPicked.current = commitSha;
-        setSelected(_UGB_firstFile(r.value.tree, false)?.path ?? null);
+      const currentView = _ugbView(sid, initialPath);
+      if (r.value && currentView.commitPicked !== commitSha) {
+        updateView({ commitPicked: commitSha, selected: _UGB_firstFile(r.value.tree, false)?.path ?? null });
       }
     });
     return () => { current = false; };
-  }, [bridge, commitSha]);
+  }, [bridge, commitSha, active, sid, initialPath, updateView]);
 
   // The file pane. Rust normalises the path (an edit card's absolute target
   // becomes project-relative): the selection takes the normalised one, and
@@ -169,7 +187,7 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
   const fileTick = commitSha ? "" : tick;
   const remapped = React.useRef(null);
   React.useEffect(() => {
-    if (!selected) return undefined;
+    if (!active || !selected) return undefined;
     const skip = remapped.current === `${fileKey}\0${fileTick}`;
     remapped.current = null;
     if (skip) return undefined;
@@ -191,13 +209,13 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
     });
     return () => { current = false; };
     // `fileKey` is `commitSha` + `selected`.
-  }, [bridge, fileKey, fileTick]);
+  }, [bridge, fileKey, fileTick, active, sid]);
 
   const toggleDir = React.useCallback(path => setExpanded(prev => {
     const next = new Set(prev);
     if (next.has(path)) next.delete(path); else next.add(path);
     return next;
-  }), []);
+  }), [setExpanded]);
 
   /** A history row: a commit sha browses it, "@" returns to the working
    *  tree and its selection. Browsing starts with no file selected until
@@ -205,16 +223,16 @@ function useGitBrowser({ bridge, initialPath, branch, edits, ship }) {
   const browse = React.useCallback(id => {
     if (id === "@") {
       if (!commitSha) return;
-      commitPicked.current = null;
+      updateView({ commitPicked: null });
       setCommitSha(null);
-      setSelected(worktreeSelected.current ?? _UGB_firstFile(status.value?.tree ?? null, true)?.path ?? null);
+      setSelected(_ugbView(sid, initialPath).worktreeSelected ?? _UGB_firstFile(status.value?.tree ?? null, true)?.path ?? null);
       return;
     }
     if (id === commitSha) return;
-    if (!commitSha) worktreeSelected.current = selected;
+    if (!commitSha) updateView({ worktreeSelected: selected });
     setSelected(null);
     setCommitSha(id);
-  }, [commitSha, selected, status.value]);
+  }, [commitSha, selected, status.value, sid, initialPath, updateView]);
 
   const stage = React.useCallback(async path => {
     await bridge.workspaceAccept(path);

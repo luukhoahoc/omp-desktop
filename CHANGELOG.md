@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- Browser pages, Files, Terminal, and Changes now use one per-session Workbench tab strip. The right rail has one Workbench entry; Files, Terminal, and Changes shortcuts still open their matching tabs, and start-page tiles open the same PTY-backed Terminal. Files no longer opens as a separate side panel; Changes is embedded instead of opening its own modal. The terminal-only desktop view shares the Workbench controller. Hiding the Workbench preserves its browser and tool state, and the Terminal explains that it runs with full operating-system permissions.
+
 - Settings → Agent → “Auto-compact context” and “Retry failed requests” now read and change the profile's config of omp itself (`compaction.enabled` with `compaction.methodOrder`, `retry.enabled`) for the active tab's profile, like “Keep working on a goal” does; the description names the profile and its running tabs pick the change up without a restart. A project's own `.omp/config.yml` is not shown. The desktop no longer sends a per-process `set_auto_compaction` / `set_auto_retry` override to every tab. A desktop-only “off” stored by an earlier version is not carried over: the switches show omp's value.
 
 - Git and worktree failures read as a sentence, with the raw error kept behind a "Show technical details" disclosure instead of shown verbatim.
@@ -15,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Insights read `<project>/docs/insights/` instead of `.omp/insights/` (a project with only the old folder keeps showing it). Test case prompts now make the agent ground each case in its source: requirement ids and spec wording for a spec, `path:line` and real labels/routes/messages for code, `blocked` plus a `note` for gaps. Cases show their `source` and `note`.
 - Opening a long tab mounts only its newest 60 transcript rows; scrolling near the top loads 40 more without moving what you are reading, and jumping to an older subagent call loads it first.
 - A background tab's omp process stops after ten minutes of quiet with nothing running, queued or pending, and resumes its conversation when the tab is shown again. Its browser and terminal stay.
-- Turning the browser panel off stops that tab's Chromium; the next panel open or agent browser call starts a new one, which takes longer.
+
 - Streaming replies refresh the UI at most once per 16 ms window instead of once per delta frame.
 
 ### Added

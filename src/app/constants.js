@@ -12,7 +12,7 @@
 (function () {
   // `foldThinking` / `foldTools`: null until picked (OMP_COLLAPSE.foldModes).
   // `browserWidth`: px of the browser panel, 0 = half the stage (OMP_BROWSER.clampWidth).
-  // `sidebarWidth` / `splitWidth` / `railWidth` / `treeWidth` / `filesWidth`: px of those
+  // `sidebarWidth` / `splitWidth` / `railWidth` / `treeWidth`: px of those
   // columns, 0 = the default (OMP_LAYOUT_WIDTHS.fit).
   // `browserLocalhostInPanel` (name kept for stored prefs): a plain click on
   // a web link in the chat opens the panel instead of the system browser. (The Chromium path is a Rust
@@ -64,7 +64,6 @@
     "splitWidth": 0,
     "railWidth": 0,
     "treeWidth": 0,
-    "filesWidth": 0,
     "defaultSide": "rail",
     "terminalAutoOpen": false,
     "terminalHeight": 240,

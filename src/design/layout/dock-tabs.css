@@ -1,5 +1,7 @@
 /* dock-tabs.css — embedded tool panel views inside the dock ───────────── */
 
+.dock-tool-body[hidden] { display: none; }
+
 .dock-tool-body {
   position: absolute; inset: 0; z-index: 3;
   display: flex; flex-direction: column;

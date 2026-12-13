@@ -1,20 +1,20 @@
-# Files panel (file comments)
+# Files workspace (file comments)
 
-A panel in the side column (beside the chat, where the rail, the conversation tree and the browser go) for pointing the agent at code: open project files, mark lines or a text selection for **explain** or write a **comment** on them, in one file or several, and send the batch with the next message. One panel per tab; nothing is persisted.
+A project-scoped Files workspace in the Browser Workbench for pointing the agent at code: open project files, mark lines or a text selection for **explain** or write a **comment** on them, in one file or several, and send the batch with the next message. One view per desktop context; marks and drafts are tab-scoped.
 
 ## Layout and entry points
 
-- Toolbar button (`file` icon) and `desktop.files.toggle` ("Toggle files panel", default `Ctrl+Shift+M`, `Shift+Cmd+M` on macOS, rebindable, `fromGuest`). Open, the toolbar shows a full-view toggle beside it (`.stage.files-full` hides every other stage column, as the browser's full view does; leaving the panel leaves full view).
-- File preview header: "Comment in files panel" (text files only) closes the preview and opens the panel on that file, the preview's range picked.
-- Alt-click on a project file link in an agent reply (`OMP_FILE_PREVIEW.linkClick` → `files`; Ctrl/⌘ still wins for the git browser).
-- A composer chip click opens the panel on that mark's file and lines.
+- Workbench Files tab and `desktop.files.toggle` (default `Ctrl+Shift+M`, `Shift+Cmd+M` on macOS; rebindable) focus the same Files view.
+- File Preview header:
+- Alt-click on a project file link in an agent reply (`OMP_FILE_PREVIEW.linkClick` → Files; Ctrl/⌘ still wins for Changes).
+- A composer chip click
 
-The panel is `side === "files"` in `app-live.jsx`'s per-tab side map, a resizable pane (`OMP_LAYOUT_WIDTHS.PANES.files`, tweak `filesWidth`, Settings → Layout → Column widths) like the conversation tree, and can also render embedded inside the unified dock as a `tool:files` tab (`app/use-dock.jsx`). Left: the git browser's files pane (`GitFileTree`, unchanged apart from four optional props), hideable per tab from the file bar. Right: the file bar (tree toggle, path, line count, truncated chip, reload, open in the git browser, copy path), the code, and a footer with the tab's counts, "clear all" and "send now".
+The canonical Files workspace is the Workbench `tool:files` tab, keyed to the active desktop context. All entry points route through `app/use-dock.jsx`; there is no standalone Files side panel. The view keeps one project-scoped tree, code view and comment footer. The tree uses `GitFileTree`; the file bar provides tree toggle, path, line count, truncation, reload, open in Changes, and copy path.
 
 ## Files and the tree (`app/use-file-comments.jsx`)
 
-- Tree: `git_browser_status` (the git browser's command, gix), fetched while the panel is open and again on the tab's branch change, a finished edit/write tool card (`OMP_GIT_BROWSER.finishedEdits`) and the reload button. Its paths are relative to the work tree; `StatusView.folder` (Rust, `git_browser/status.rs`: the folder the status was asked for, both paths canonicalised, relative to the work dir, `""` for the work dir itself) places the tab's folder in it, and `OMP_FILE_COMMENTS.folderTree` cuts the tree there with paths relative to the folder — what `project_file_read` and the agent (whose cwd is the tab folder) take. A folder name matches exactly, else, on Windows and macOS (file systems that ignore case, where the case on disk can differ from the index's), without case. A folder Rust could not place (`folder: None`) shows an error instead of the tree, never work-tree paths read as folder-relative.
-- Toggles: "N changed" (the git browser's changed-only), "N commented" (only files with marks, their folders open; `onlyFiles`).
+- Tree: `git_browser_status` (the git browser's command, gix), fetched while the Workbench Files tab is active and again on the tab's branch change, a finished edit/write tool card (`OMP_GIT_BROWSER.finishedEdits`) and the reload button. Its paths are relative to the work tree; `StatusView.folder` (Rust, `git_browser/status.rs`: the folder the status was asked for, both paths canonicalised, relative to the work dir, `""` for the work dir itself) places the tab's folder in it, and `OMP_FILE_COMMENTS.folderTree` cuts the tree there with paths relative to the folder — what `project_file_read` and the agent (whose cwd is the tab folder) take. A folder name matches exactly, else, on Windows and macOS (file systems that ignore case, where the case on disk can differ from the index's), without case. A folder Rust could not place (`folder: None`) shows an error instead of the tree, never work-tree paths read as folder-relative.
+- Toggles: "N changed" (the shared status tree's changed-only), "N commented" (only files with marks, their folders open; `onlyFiles`).
 - Not a git repository (status fails and the tab has no `repoRoot` from the HEAD watcher): the filter box becomes a search over the @-mention file walk (`list_project_files`, fuzzy, 50 hits, `searchRoot`), listed flat. A folder that becomes a repository later (`git init`) gets its tree on the next refetch.
 - File: `project_file_read` (the preview's command: tab folder from the terminal registry, symlink and `.git` refusal, 1 MiB text cap). Text is clipped and highlighted exactly as in the preview (`OMP_FILE_PREVIEW.clipLines`, `highlightLines`: hljs up to `HIGHLIGHT_MAX_CHARS`, 256 KiB; larger or unknown-language files show plain). Non-text kinds show the preview's states (`FILE_STATES`, `FileState`); an image cannot be marked.
 
@@ -61,8 +61,8 @@ The file bar's edit button swaps the commentable rows for a plain `<textarea>` o
 ## Things easy to break
 
 - Tree paths and mark paths are tab-folder-relative only through `folderTree`; reading a work-tree-relative path relative to the tab folder opens the wrong file in a monorepo tab.
-- `GitFileTree`'s extra props are optional: the git browser passes none and must look unchanged.
+- `GitFileTree`'s extra props are optional: Changes uses none, and Files supplies only its own tree controls.
 - `desktop.files.toggle` is in both `KEYMAP_ACTIONS` (`app/keymap.js`) and Rust `ACTION_IDS` (`keybindings/mod.rs`).
 - `FileCode` is exported memoised and every prop it gets is a stable reference (the app re-renders on every streamed frame, a file has up to 20 000 rows); its rows are `_FC_Row` memo components, so a mark or pick change re-renders only the rows whose class or badge changed. A new inline prop there rebuilds the whole file per frame.
-- `app-live.jsx` keys `FilesPanel` by tab: two tabs on one folder must not share a code view's pick or half-written form.
-- Full view hides every stage child but the panel and the Settings host (`.st-host`), as the browser's does.
+- File selection, drafts and marks are keyed per tab by `app/use-file-comments.jsx`; the Workbench keeps Files mounted while another tool is selected.
+- Hiding the Workbench preserves Files state for the active desktop context.
